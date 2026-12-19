@@ -92,6 +92,7 @@ function Allowance({
         ? 'Above pace'
         : 'On track'
   const good = status === 'On track'
+  const paceState = pace.stale ? 'stale' : good ? 'on-track' : 'over'
   return (
     <section className="hero">
       <div className="balance">
@@ -99,7 +100,7 @@ function Allowance({
         <div>
           <h2>Weekly allowance</h2>
           <div className="balanceValue">{pct(reading.used)} used</div>
-          <span className={'pill ' + (good ? 'good' : 'warn')}>
+          <span className={'pill ' + (pace.stale ? 'warn' : good ? 'good' : 'over')}>
             {good ? <Check size={14} /> : <TriangleAlert size={14} />}
             {status}
           </span>
@@ -115,7 +116,11 @@ function Allowance({
             {target}% <SlidersHorizontal size={14} />
           </button>
         </div>
-        <div className="meter" title={'Week elapsed ' + pct(100 * pace.elapsed)}>
+        <div
+          className="meter"
+          data-pace={paceState}
+          title={'Week elapsed ' + pct(100 * pace.elapsed)}
+        >
           <div style={{ width: reading.used + '%' }} />
           <i style={{ left: target + '%' }} />
         </div>

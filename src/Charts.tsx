@@ -9,19 +9,26 @@ export const fmt = (n: number) => n.toLocaleString('en-US')
 const toDate = (d: string) => new Date(d + 'T12:00:00')
 const short = (d: string) =>
   toDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-const colors = ['var(--input-series)', 'var(--output-series)', '#d6a7c8', '#d5b48a', '#8e9abb']
 
 export function Gauge({ value }: { value: number | null }) {
   return (
     <div className="dial">
       <svg viewBox="0 0 132 132" aria-hidden="true">
-        <circle cx="66" cy="66" r="57" fill="none" stroke="#d5dbff20" strokeWidth="10" />
         <circle
           cx="66"
           cy="66"
           r="57"
           fill="none"
-          stroke="var(--accent)"
+          stroke={value === null ? 'var(--muted)' : 'var(--chart-red)'}
+          strokeOpacity={value === null ? 0.2 : 0.65}
+          strokeWidth="10"
+        />
+        <circle
+          cx="66"
+          cy="66"
+          r="57"
+          fill="none"
+          stroke="var(--chart-green)"
           strokeWidth="10"
           transform="rotate(-90 66 66)"
           strokeLinecap="round"
@@ -82,7 +89,7 @@ export function Cards({ timeline, total }: { timeline: Counts[]; total: Counts }
       title: 'Input tokens',
       icon: ArrowDownLeft,
       key: 'input',
-      color: colors[0],
+      color: 'var(--chart-green)',
       value: compact(total.input),
       note: fmt(total.requests) + ' requests',
       series: (r) => r.input,
@@ -91,7 +98,7 @@ export function Cards({ timeline, total }: { timeline: Counts[]; total: Counts }
       title: 'Output tokens',
       icon: ArrowUpRight,
       key: 'output',
-      color: colors[1],
+      color: 'var(--chart-red)',
       value: compact(total.output),
       note: 'Includes reasoning',
       series: (r) => r.output,
@@ -100,7 +107,7 @@ export function Cards({ timeline, total }: { timeline: Counts[]; total: Counts }
       title: 'Cache reuse',
       icon: Repeat2,
       key: 'cache',
-      color: colors[2],
+      color: 'var(--chart-green)',
       value: pct(reuse(total)),
       note: total.measured ? compact(total.cached) + ' cached tokens' : 'No cache counts',
       series: reuse,
@@ -225,16 +232,14 @@ export function Leaders({ rows, open }: { rows: Row[]; open: () => void }) {
         </button>
       </div>
       <small>Share of input tokens</small>
-      {groups.slice(0, 5).map((r, i) => (
+      {groups.slice(0, 5).map((r) => (
         <div key={r.name} className="leader">
           <div className="row">
             <span title={r.name}>{r.name}</span>
             <b>{compact(r.input)}</b>
           </div>
           <div className="track">
-            <div
-              style={{ background: colors[i], width: (r.input / Math.max(1, input)) * 100 + '%' }}
-            />
+            <div style={{ width: (r.input / Math.max(1, input)) * 100 + '%' }} />
           </div>
         </div>
       ))}

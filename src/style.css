@@ -2,9 +2,9 @@
   color-scheme: dark;
   --surface: #1b1e25;
   --control: #20242c;
-  --accent: #bfbaf8;
-  --input-series: #aaa2ee;
-  --output-series: #87b8ee;
+  --accent: #b6c9df;
+  --chart-green: #55cc98;
+  --chart-red: #f47c80;
   --card-shadow: inset 0 1px 0 #ffffff05, 0 5px 18px #080a101a;
   --raised: #23272f;
   font-family: 'Inter Variable', Inter, system-ui, sans-serif;
@@ -150,9 +150,9 @@ aside button {
   font-size: 13px;
 }
 aside button[aria-current] {
-  color: #d3d1ff;
-  background: #2c3040;
-  box-shadow: inset 0 0 0 1px #a9acfb17;
+  color: #e1ebf6;
+  background: #283340;
+  box-shadow: inset 0 0 0 1px #b9d4ff14;
   font-weight: 600;
 }
 aside button:not([aria-current]):hover,
@@ -191,19 +191,19 @@ header {
 }
 .primary,
 .outline {
-  background: #6255ba;
-  color: #faf9ff;
+  background: #446381;
+  color: #f8fafc;
   min-height: 33px;
   padding: 0 12px;
   border-radius: 9px;
   font-size: 12px;
   box-shadow:
     inset 0 1px 0 #ffffff30,
-    0 2px 6px #110d322d;
+    0 2px 6px #0c182c2d;
   gap: 6px;
 }
 .primary:hover {
-  background: #6e61c7;
+  background: #507190;
 }
 .outline {
   background: var(--control);
@@ -221,7 +221,7 @@ header {
   white-space: nowrap;
 }
 .sample {
-  color: #c5cfee;
+  color: #c9d5e4;
   background: #262d3a;
   border: 1px solid #394356;
 }
@@ -230,8 +230,8 @@ header {
   background: #233446;
 }
 .good {
-  color: #d6d4ff;
-  background: #a8a2ed24;
+  color: #94e4ba;
+  background: #53cb9320;
 }
 .warn {
   color: #f8d99a;
@@ -244,11 +244,11 @@ header {
   display: grid;
   grid-template-columns: 1.13fr 1fr 0.78fr;
   box-shadow:
-    inset 0 0 0 1px #414555,
+    inset 0 0 0 1px #3b4450,
     var(--card-shadow);
   background:
-    radial-gradient(ellipse 38% 160% at 0 0, #988bdf1b, transparent),
-    linear-gradient(110deg, #252936, #1d212a 58%, #272c3c);
+    radial-gradient(ellipse 38% 160% at 0 0, #8baab915, transparent),
+    linear-gradient(110deg, #222a32, #1d212a 58%, #262e38);
   border-radius: 14px;
   color: var(--fg);
   padding: 9px 13px;
@@ -263,7 +263,7 @@ header {
   background: repeating-radial-gradient(
     ellipse 54% 220% at 117% 180%,
     transparent 0 14px,
-    #babcf217 15px,
+    #bacee217 15px,
     transparent 16px
   );
   mask-image: linear-gradient(110deg, transparent 67%, black);
@@ -318,7 +318,7 @@ header {
 }
 .pace,
 .reset {
-  border-left: 1px solid #d5dbf524;
+  border-left: 1px solid #d5dde924;
   padding: 2px 0 2px 16px;
 }
 .pace {
@@ -334,7 +334,7 @@ header {
 .meter,
 .track {
   border-radius: 20px;
-  background: #d7ddff1c;
+  background: #d7e0ea1c;
   height: 6px;
   position: relative;
   margin: 13px 0 8px;
@@ -343,7 +343,17 @@ header {
 .track div {
   border-radius: inherit;
   height: 100%;
-  background: linear-gradient(90deg, #9087da, #c2bafd);
+  background: var(--chart-green);
+}
+.meter[data-pace='over'] div {
+  background: var(--chart-red);
+}
+.meter[data-pace='stale'] div {
+  background: var(--muted);
+}
+.over {
+  color: #ffb2b5;
+  background: #f47c801e;
 }
 .meter i {
   position: absolute;
@@ -491,14 +501,22 @@ header {
   border-radius: 3px;
 }
 .inputDot,
-.bar,
 .segments div:first-child {
-  background: var(--input-series);
+  background: var(--chart-green);
 }
 .outputDot,
 .bar div,
 .segments div:nth-child(2) {
-  background: var(--output-series);
+  background: var(--chart-red);
+}
+.outputDot {
+  border-radius: 50%;
+}
+.bar > div {
+  box-shadow: inset 0 -1px 0 #11131877;
+}
+.segments > div:nth-child(2) {
+  box-shadow: inset 1px 0 0 #11131877;
 }
 .gray,
 .segments div:last-child {
@@ -557,7 +575,7 @@ header {
   z-index: 1;
   font-size: 12px;
   white-space: nowrap;
-  background: #252936;
+  background: #222a32;
   box-shadow: 0 8px 24px #080c1540;
   color: white;
   padding: 10px 15px;
@@ -1117,7 +1135,7 @@ select option {
   color: var(--fg);
 }
 .bar {
-  background: linear-gradient(180deg, #aca4ed, #827cc5);
+  background: linear-gradient(180deg, var(--chart-green), #339b75);
 }
 dialog {
   border: 1px solid var(--edge);
@@ -1132,7 +1150,7 @@ dialog {
 }
 .text:hover,
 .pace button:hover {
-  color: #dbd8ff;
+  color: #ecf4fc;
 }
 @media (prefers-reduced-motion: no-preference) {
   .meter > div,

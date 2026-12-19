@@ -115,9 +115,29 @@ try {
     }
   }
   await screenshot('overview')
+  const paint = (selector, property = 'backgroundColor') =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el, key) => getComputedStyle(el)[key], property)
+  const green = await paint('.inputDot')
+  const red = await paint('.outputDot')
+  const dominant = (color) => {
+    const channels = color.match(/\d+/g).map(Number)
+    return channels.indexOf(Math.max(...channels))
+  }
+  assert.equal(dominant(green), 1)
+  assert.equal(dominant(red), 0)
+  assert.ok((await paint('.bar', 'backgroundImage')).includes(green))
+  assert.equal(await paint('.bar > div'), red)
+  assert.equal(await paint('.meter > div'), green)
+  assert.equal(await paint('.dial circle:last-child', 'stroke'), green)
+  assert.equal(await paint('.dial circle:first-child', 'stroke'), red)
   await click('Cache reuse')
   await page.getByText('Where the input went').waitFor()
   await screenshot('cache')
+  assert.equal(await paint('.segments > div:first-child'), green)
+  assert.equal(await paint('.segments > div:nth-child(2)'), red)
   await page.getByLabel('Period', { exact: true }).selectOption('30')
   await page.getByLabel('Project', { exact: true }).selectOption('Orbit Notes')
   await click('Projects')
@@ -129,6 +149,7 @@ try {
   await page.getByRole('slider').press('Home')
   await click('Save target')
   await page.getByText('Target reached').waitFor()
+  assert.equal(await paint('.meter > div'), red)
   await page.reload()
   for (const width of [1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 860 })
