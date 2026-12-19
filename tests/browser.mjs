@@ -82,6 +82,20 @@ try {
   await page.goto(url)
   await page.getByText('Demo data').waitFor()
   await page.evaluate(() => document.fonts.ready)
+  const chartMoves = () =>
+    page
+      .locator('.bar')
+      .first()
+      .evaluate((bar) =>
+        getComputedStyle(bar)
+          .transitionDuration.split(',')
+          .some((t) => parseFloat(t) > 0),
+      )
+  assert.equal(await chartMoves(), false)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  assert.equal(await chartMoves(), true)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(await chartMoves(), false)
   await check()
   const capture = process.argv.includes('--capture')
   async function screenshot(name) {

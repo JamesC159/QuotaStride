@@ -9,19 +9,19 @@ export const fmt = (n: number) => n.toLocaleString('en-US')
 const toDate = (d: string) => new Date(d + 'T12:00:00')
 const short = (d: string) =>
   toDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-const colors = ['#e0e4ed', '#9ea5b1', '#bbc1cd', '#8b919e', '#737985']
+const colors = ['var(--input-series)', 'var(--output-series)', '#d6a7c8', '#d5b48a', '#8e9abb']
 
 export function Gauge({ value }: { value: number | null }) {
   return (
     <div className="dial">
       <svg viewBox="0 0 132 132" aria-hidden="true">
-        <circle cx="66" cy="66" r="57" fill="none" stroke="#ffffff21" strokeWidth="10" />
+        <circle cx="66" cy="66" r="57" fill="none" stroke="#d5dbff20" strokeWidth="10" />
         <circle
           cx="66"
           cy="66"
           r="57"
           fill="none"
-          stroke="#e0e4ed"
+          stroke="var(--accent)"
           strokeWidth="10"
           transform="rotate(-90 66 66)"
           strokeLinecap="round"
@@ -147,11 +147,11 @@ export function Activity({ timeline, dates }: { timeline: Counts[]; dates: strin
         </select>
       </div>
       <div className="legend">
-        <span className="dot silver" />
+        <span className="dot inputDot" />
         {counts ? 'Requests' : 'Input'}
         {!counts && (
           <>
-            <span className="dot steel" />
+            <span className="dot outputDot" />
             Output
           </>
         )}
