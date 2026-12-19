@@ -9,7 +9,7 @@ export const fmt = (n: number) => n.toLocaleString('en-US')
 const toDate = (d: string) => new Date(d + 'T12:00:00')
 const short = (d: string) =>
   toDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-const colors = ['#128366', '#527cde', '#9e80db', '#ed9e54', '#91a5ac']
+const colors = ['#e0e4ed', '#9ea5b1', '#bbc1cd', '#8b919e', '#737985']
 
 export function Gauge({ value }: { value: number | null }) {
   return (
@@ -21,7 +21,7 @@ export function Gauge({ value }: { value: number | null }) {
           cy="66"
           r="57"
           fill="none"
-          stroke="#8bf3c3"
+          stroke="#e0e4ed"
           strokeWidth="10"
           transform="rotate(-90 66 66)"
           strokeLinecap="round"
@@ -147,11 +147,11 @@ export function Activity({ timeline, dates }: { timeline: Counts[]; dates: strin
         </select>
       </div>
       <div className="legend">
-        <span className="dot green" />
+        <span className="dot silver" />
         {counts ? 'Requests' : 'Input'}
         {!counts && (
           <>
-            <span className="dot blue" />
+            <span className="dot steel" />
             Output
           </>
         )}

@@ -437,9 +437,9 @@ function App() {
                     ))}
                   </div>
                   <div className="legend">
-                    <span className="dot green" />
+                    <span className="dot silver" />
                     {compact(total.cached)} cached
-                    <span className="dot blue" />
+                    <span className="dot steel" />
                     {compact(total.eligible - total.cached)} uncached
                     <span className="dot gray" />
                     {compact(total.input - total.eligible)} unknown
