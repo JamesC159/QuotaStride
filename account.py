@@ -1,0 +1,159 @@
+"""One-shot sign-in or quota read via the installed Codex CLI over stdio."""
+
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+from queue import Empty, Queue
+import subprocess
+from threading import Thread
+import time
+from urllib.parse import urlsplit
+import webbrowser
+
+from reader import _weekly
+
+
+def command():
+    """Find an installed CLI. Never search the working directory or run a shell."""
+    windows = os.name == "nt"
+    folders = []
+    for folder in os.get_exec_path():
+        path = Path(folder)
+        if path.is_absolute() and path.resolve() != Path.cwd().resolve():
+            folders.append(path)
+    for base in folders:
+        native = base / ("codex.exe" if windows else "codex")
+        if native.is_file() and os.access(native, os.X_OK):
+            return [str(native)]
+    if windows:
+        # npm on Windows normally exposes a .cmd shim. Start its Node entry directly.
+        node = next((base / "node.exe" for base in folders if (base / "node.exe").is_file()), None)
+        for base in folders:
+            script = base / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+            if node and script.is_file():
+                return [str(node), str(script)]
+    raise FileNotFoundError
+
+
+def trusted(url):
+    if not isinstance(url, str) or not url.isascii() or any(ord(c) < 33 for c in url):
+        return False
+    parts = urlsplit(url)
+    return (parts.scheme == "https" and parts.netloc in {"auth.openai.com", "chatgpt.com"}
+            and "\\" not in url and '"' not in url)
+
+
+class Cancelled(Exception):
+    pass
+
+
+@contextmanager
+def channel(cancel):
+    args = [*command(), "app-server", "--listen", "stdio://", "-c", "analytics.enabled=false"]
+    proc = subprocess.Popen(args, cwd=Path.home(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    messages = Queue()
+
+    def listen():
+        try:
+            for line in proc.stdout:
+                try:
+                    msg = json.loads(line)
+                    if isinstance(msg, dict):
+                        messages.put(msg)
+                except ValueError:
+                    continue
+        finally:
+            messages.put(None)
+
+    worker = Thread(target=listen, daemon=True)
+    worker.start()
+    sequence = 0
+
+    def send(method, params, number=None):
+        request = {"method": method, "params": params}
+        if number is not None:
+            request["id"] = number
+        proc.stdin.write(json.dumps(request).encode() + b"\n")
+        proc.stdin.flush()
+
+    def wait(match, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if cancel.is_set():
+                raise Cancelled
+            try:
+                item = messages.get(timeout=0.25)
+            except Empty:
+                continue
+            if item is None:
+                raise ConnectionError
+            if match(item):
+                return item
+        raise TimeoutError
+
+    def request(method, params):
+        nonlocal sequence
+        sequence += 1
+        send(method, params, sequence)
+        result = wait(lambda msg: msg.get("id") == sequence and "method" not in msg, 25)
+        if "error" in result:
+            raise ConnectionError
+        return result["result"]
+
+    def login():
+        reply = request("account/login/start", {"type": "chatgpt"})
+        key = reply["loginId"]
+        try:
+            if not trusted(reply["authUrl"]) or not webbrowser.open_new_tab(reply["authUrl"]):
+                raise ConnectionError
+            done = wait(lambda m: m.get("method") == "account/login/completed"
+                        and m.get("params", {}).get("loginId") == key, 180)
+            if done["params"].get("success") is not True:
+                raise ConnectionError
+        except Exception:
+            send("account/login/cancel", {"loginId": key}, sequence + 1)
+            raise
+
+    try:
+        request("initialize", {"clientInfo": {"name": "quotastride", "title": "QuotaStride",
+                                               "version": "0.1.0"}, "capabilities": {}})
+        send("initialized", {})
+        yield request, login
+    finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        worker.join(timeout=1)
+        proc.stdout.close()
+
+
+def snapshot(allow_login, cancel):
+    try:
+        with channel(cancel) as (request, login):
+            account = request("account/read", {"refreshToken": False}).get("account")
+            if not account and allow_login:
+                login()
+                account = request("account/read", {"refreshToken": False}).get("account")
+            if not account:
+                return {"state": "signed_out"}
+            if str(account.get("type", "")).lower() != "chatgpt":
+                return {"state": "unsupported"}
+            value = request("account/rateLimits/read", {})
+            limits = (value.get("rateLimitsByLimitId") or {}).get("codex") or value.get("rateLimits")
+            at = int(time.time())
+            # Whitelist the numeric fields. Never forward an account object, URL or CLI error.
+            return {"state": "connected", "week": _weekly({"rate_limits": limits}, at), "at": at}
+    except FileNotFoundError:
+        return {"state": "missing"}
+    except Cancelled:
+        return {"state": "cancelled"}
+    except Exception:
+        return {"state": "unavailable"}

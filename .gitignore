@@ -1,0 +1,16 @@
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+.env*
+*.log
+*.db*
+*.sqlite*
+*.csv
+*.jsonl
+*.zip
+*.tmp
+.test-output/
+.vscode/
+.DS_Store
+Thumbs.db

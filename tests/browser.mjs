@@ -1,0 +1,216 @@
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+import { spawn, execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { python } from './run.mjs'
+
+const root = await mkdtemp(join(tmpdir(), 'quotastride-test-'))
+const sessions = join(root, 'sessions')
+const sample = join(sessions, 'sample.jsonl')
+const canary = join(root, 'protected.txt')
+await writeFile(canary, 'untouched')
+const [launcher, ...flags] = python
+const exe = execFileSync(launcher, [...flags, '-c', 'import sys; print(sys.executable)'], {
+  encoding: 'utf8',
+}).trim()
+function launch(...extra) {
+  return spawn(exe, ['-B', 'app.py', '--headless', ...extra], {
+    env: { ...process.env, CODEX_HOME: root, LOCALAPPDATA: root, HOME: root, USERPROFILE: root },
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+}
+const app = launch()
+let browser
+let hits = 0
+const stub = createServer((req, res) => {
+  hits++
+  res.end('unrelated service')
+})
+const failures = [],
+  calls = []
+try {
+  const url = await Promise.race([
+    once(app.stdout, 'data').then(([line]) => line.toString().trim().split(/\s/)[0]),
+    once(app, 'exit').then(() => {
+      throw Error('server stopped')
+    }),
+  ])
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
+  stub.listen(0, '127.0.0.1')
+  await once(stub, 'listening')
+  const occupied = launch('--port', String(stub.address().port))
+  assert.notEqual((await once(occupied, 'exit'))[0], 0)
+  assert.equal(hits, 0)
+  browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || 'chrome',
+    headless: true,
+  })
+  const ctx = await browser.newContext({
+    viewport: { width: 1366, height: 768 },
+    locale: 'en-US',
+    timezoneId: 'UTC',
+    reducedMotion: 'reduce',
+  })
+  ctx.setDefaultTimeout(5500)
+  const page = await ctx.newPage()
+  page.on('pageerror', (err) => failures.push(err.message))
+  page.on('request', (req) => calls.push(req.url()))
+  await ctx.route('**/*', (route) => {
+    if (new URL(route.request().url()).origin === url) return route.continue()
+    failures.push('unexpected request')
+    return route.abort()
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const click = (name) => button(name).click()
+  const check = async () => {
+    assert.equal(await page.evaluate(() => document.body.scrollWidth > innerWidth), false)
+    assert.equal(
+      await page
+        .locator('body')
+        .innerText()
+        .then((text) => text.includes('fake-private')),
+      false,
+    )
+  }
+  const instant = new Date('2026-05-14T10:00:00Z')
+  await page.clock.setFixedTime(instant)
+  await page.goto(url)
+  await page.getByText('Demo data').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  await check()
+  const capture = process.argv.includes('--capture')
+  async function screenshot(name) {
+    assert.equal(
+      calls.some((c) => c.includes('/api/')),
+      false,
+    )
+    await page.getByText('Demo data').waitFor()
+    await page.mouse.move(0, 0)
+    if (capture) {
+      await mkdir('docs', { recursive: true })
+      await page.screenshot({
+        path: 'docs/' + name + '.png',
+        fullPage: true,
+        animations: 'disabled',
+      })
+    }
+  }
+  await screenshot('overview')
+  await click('Cache reuse')
+  await page.getByText('Where the input went').waitFor()
+  await screenshot('cache')
+  await page.getByLabel('Period', { exact: true }).selectOption('30')
+  await page.getByLabel('Project', { exact: true }).selectOption('Orbit Notes')
+  await click('Projects')
+  assert.equal(await page.locator('table').first().locator('tbody tr').count(), 1)
+  await click('Overview')
+  assert.equal(await page.locator('.bar').count(), 30)
+  await page.getByLabel('Activity metric').selectOption('Requests')
+  await click('Change weekly target')
+  await page.getByRole('slider').press('Home')
+  await click('Save target')
+  await page.getByText('Target reached').waitFor()
+  await page.reload()
+  for (const width of [1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 860 })
+    for (const view of ['Projects', 'Cache reuse', 'Overview']) {
+      await click(view)
+      await check()
+    }
+    if (width === 390) await screenshot('mobile')
+  }
+  assert.equal(
+    calls.some((c) => c.includes('/api/')),
+    false,
+  )
+  await click('Connect Codex')
+  await button('Sign in with ChatGPT').waitFor()
+  await click('Close')
+  await click('Use local data')
+  assert.equal(
+    calls.some((c) => c.includes('/api/')),
+    false,
+  )
+  await click('Read sessions')
+  await page.getByText('No activity found').waitFor()
+  await check()
+  await mkdir(sessions)
+  const records = [
+    {
+      type: 'session_meta',
+      payload: { id: 'fake-private-session', cwd: '/fake/fake-private-project' },
+    },
+    { type: 'response_item', payload: { text: 'fake-private-prompt' } },
+    {
+      type: 'token_usage_record',
+      timestamp: instant.toISOString(),
+      payload: {
+        response_id: 'fake-private-response',
+        model: 'sample-model',
+        usage: { input_tokens: 125, output_tokens: 18 },
+      },
+    },
+  ]
+    .map((r) => JSON.stringify(r))
+    .join('\n')
+  await writeFile(sample, records)
+  await click('Rescan')
+  const reply = page.waitForResponse((r) => r.url().endsWith('/api/scan'))
+  await click('Read sessions')
+  assert.equal((await (await reply).text()).includes('fake-private'), false)
+  await page.getByText('Project 01', { exact: true }).last().waitFor()
+  await page.getByText(/Cache counts available/).waitFor()
+  await check()
+  await click('Clear data')
+  await page.getByText('Demo data').waitFor()
+  assert.equal(await readFile(sample, 'utf8'), records)
+  assert.equal(await readFile(canary, 'utf8'), 'untouched')
+  assert.equal(hits, 0)
+  // Simulate the provider entirely inside this test. Never invoke a real login.
+  await page.route('**/api/account', (route) => route.fulfill({ json: { state: 'signed_out' } }))
+  await page.route('**/api/signin', (route) =>
+    route.fulfill({
+      json: {
+        state: 'connected',
+        at: instant.getTime() / 1000,
+        week: { used: 27, at: instant.getTime() / 1000, reset: instant.getTime() / 1000 + 86400 },
+      },
+    }),
+  )
+  await click('Connect Codex')
+  await click('Use signed-in Codex')
+  await page.getByText(/No connected account/).waitFor()
+  await click('Sign in with ChatGPT')
+  await page.getByText('73%', { exact: true }).waitFor()
+  await page.getByText('Local sessions are optional').waitFor()
+  assert.equal(await page.locator('.metric').count(), 0)
+  await check()
+  await click('Clear data')
+  await page.getByText('Demo data').waitFor()
+  const info = await (await fetch(url + '/api/info')).json()
+  for (const headers of [
+    {},
+    { Origin: url },
+    { Origin: 'https://example.org', 'X-QuotaStride': info.key },
+  ]) {
+    const r = await fetch(url + '/api/scan', { method: 'POST', headers })
+    assert.equal(r.status, 403)
+  }
+  for (const path of ['/app.py', '/.git/config', '/reader.py', '/api/scan']) {
+    assert.equal((await fetch(url + path)).status, 404)
+  }
+  assert.deepEqual(failures, [])
+  console.log(
+    'Passed desktop, mobile, demo isolation, session consent, empty state, rescan, clear and origin checks.',
+  )
+} finally {
+  if (browser) await browser.close()
+  stub.close()
+  app.kill()
+  await rm(root, { recursive: true, force: true })
+}
