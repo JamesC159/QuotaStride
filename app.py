@@ -54,21 +54,27 @@ class Dashboard(BaseHTTPRequestHandler):
         if self.path == "/api/cancel":
             self.server.cancel.set()
             return self.reply(b"{}")
-        if self.path not in ("/api/scan", "/api/account", "/api/signin"):
+        if self.path not in ("/api/scan", "/api/account", "/api/signin", "/api/cli", "/api/install"):
             return self.reply(b"{}", status=404)
+        if self.path == "/api/install" and (self.headers.get("Transfer-Encoding")
+                                           or self.headers.get("Content-Length", "0") != "0"):
+            return self.reply(b"{}", status=400)
         if not self.server.gate.acquire(blocking=False):
             return self.reply(b"{}", status=409)
         try:
             if self.path == "/api/scan":
                 from reader import scan
                 result = scan(show_names=self.headers.get("X-Folder-Names") == "yes")
+            elif self.path in ("/api/cli", "/api/install"):
+                from account import cli_setup
+                result = cli_setup(install=self.path == "/api/install")
             else:
                 from account import snapshot
                 self.server.cancel.clear()
                 result = snapshot(self.path == "/api/signin", self.server.cancel)
             body = json.dumps(result, allow_nan=False).encode()
         except Exception:
-            return self.reply(b'{"error":"Could not read local sessions"}', status=500)
+            return self.reply(b'{"error":"Local request failed"}', status=500)
         finally:
             self.server.gate.release()
         self.reply(body)

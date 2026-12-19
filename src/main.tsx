@@ -34,8 +34,10 @@ const pages = [
 ]
 type Modal = 'target' | 'load' | 'privacy' | 'account' | null
 type Account = { state: string; week: Snapshot['week']; at: number }
+type CliResult = { state: 'ready' | 'missing' | 'manual' | 'failed' | 'restart' }
+type CliState = CliResult['state'] | 'checking' | 'installing' | 'unavailable'
+const cliGuide = 'https://developers.openai.com/codex/cli/'
 const accountHelp: Record<string, string> = {
-  missing: 'Codex CLI was not found. Install it, then reopen QuotaStride.',
   signed_out: 'No connected account. Choose Sign in with ChatGPT below.',
   unsupported:
     'This CLI uses a different authentication method. Use ChatGPT sign-in in Codex to view weekly limits.',
@@ -153,12 +155,80 @@ async function post<T>(path: string, names = false): Promise<T> {
   return response.json()
 }
 
+function CliSetup({
+  state,
+  install,
+  retry,
+}: {
+  state: Exclude<CliState, 'ready'>
+  install: () => void
+  retry: () => void
+}) {
+  if (state === 'checking') return <p role="status">Checking for Codex CLI on this computer…</p>
+  if (state === 'installing')
+    return (
+      <p role="status">
+        Installing Codex CLI. Follow the prompts in the WinGet window. QuotaStride will check again
+        when it closes.
+      </p>
+    )
+  const canInstall = state === 'missing' || state === 'failed'
+  return (
+    <>
+      {state === 'unavailable' ? (
+        <p role="alert">Unable to check for Codex CLI. Make sure QuotaStride is still running.</p>
+      ) : state === 'restart' ? (
+        <p role="status">
+          WinGet finished, but Codex CLI is not visible yet. Restart QuotaStride and check again.
+        </p>
+      ) : (
+        <>
+          <p>
+            Codex CLI wasn’t found. Install it to sign in with ChatGPT and check account limits. The
+            demo and local session import work without it.
+          </p>
+          {state === 'failed' && (
+            <p role="alert">WinGet failed or was cancelled. Try again or use the setup guide.</p>
+          )}
+          {canInstall ? (
+            <>
+              <p>
+                WinGet will download <strong>OpenAI.Codex</strong> from OpenAI’s GitHub releases and
+                install it for your Windows user. This does not sign you in.
+              </p>
+              <button className="primary" onClick={install}>
+                Install Codex CLI
+              </button>
+            </>
+          ) : (
+            <>
+              <p>WinGet is unavailable. Use OpenAI’s setup guide, then check again.</p>
+              <a className="primary installGuide" href={cliGuide} target="_blank" rel="noreferrer">
+                Install Codex CLI via OpenAI ↗
+              </a>
+            </>
+          )}
+        </>
+      )}
+      <button className="outline" onClick={retry}>
+        Check again
+      </button>
+      {state !== 'manual' && (
+        <a className="setupLink" href={cliGuide} target="_blank" rel="noreferrer">
+          OpenAI setup guide ↗
+        </a>
+      )}
+    </>
+  )
+}
+
 function App() {
   const [data, setData] = useState<Snapshot>(() => demo(now()))
   const [at, setAt] = useState(now)
   const [local, setLocal] = useState(false)
   const [account, setAccount] = useState<Account | null>(null)
   const [message, setMessage] = useState('')
+  const [cli, setCli] = useState<CliState>('checking')
   const [signing, setSigning] = useState(false)
   const [scanned, setScanned] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -181,11 +251,42 @@ function App() {
     else dialog.current?.close()
   }, [modal])
 
+  useEffect(() => {
+    if (modal !== 'account' || cli !== 'checking') return
+    let current = true
+    post<CliResult>('cli').then(
+      (result) => {
+        if (current) setCli(result.state)
+      },
+      () => {
+        if (current) setCli('unavailable')
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [modal, cli])
+
+  async function installCli() {
+    setBusy(true)
+    setCli('installing')
+    try {
+      const result = await post<CliResult>('install')
+      setCli(result.state)
+      if (result.state === 'ready') setMessage('Codex CLI is ready. Choose how to connect.')
+    } catch {
+      setCli('unavailable')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function navigate(i: number) {
     setPage(i)
     window.scrollTo(0, 0)
   }
   function open(kind: Modal) {
+    if (kind === 'account') setCli('checking')
     setMessage('')
     setError(false)
     setDraft(target)
@@ -224,6 +325,10 @@ function App() {
     setMessage('')
     try {
       const value = await post<Account>(signIn ? 'signin' : 'account')
+      if (value.state === 'missing') {
+        setCli('checking')
+        return
+      }
       if (value.state !== 'connected') {
         setMessage(accountHelp[value.state] || accountHelp.unavailable)
         return
@@ -483,47 +588,53 @@ function App() {
         {modal === 'account' && (
           <>
             <h2 id="title">Connect Codex</h2>
-            <p>
-              Use the Codex CLI on this computer to check weekly limits. If you need to sign in,
-              choose ChatGPT and finish in the official browser window.
-            </p>
-            <p>
-              <b>The developer collects no data.</b> Codex contacts OpenAI directly and manages your
-              sign-in on this device. QuotaStride receives no passwords and starts no model
-              requests. This action never scans session files.
-            </p>
-            <p>
-              All features are free. Funding is optional. Your OpenAI account terms still apply.
-              Clear data removes the dashboard snapshot and leaves Codex signed in.
-            </p>
-            <a href="https://developers.openai.com/codex/cli/" target="_blank" rel="noreferrer">
-              Codex CLI setup guide ↗
-            </a>
-            {message && <p role="status">{message}</p>}
-            {busy ? (
-              <>
-                <p role="status">
-                  {signing
-                    ? 'Waiting for Codex. Complete sign-in in your browser if prompted.'
-                    : 'Checking your Codex account…'}
-                </p>
-                <button
-                  className="outline"
-                  onClick={() =>
-                    post('cancel').catch(() => setMessage('Could not reach local server.'))
-                  }
-                >
-                  Cancel
-                </button>
-              </>
+            {cli !== 'ready' ? (
+              <CliSetup state={cli} install={installCli} retry={() => setCli('checking')} />
             ) : (
               <>
-                <button className="primary" onClick={() => connect(false)}>
-                  Use signed-in Codex
-                </button>
-                <button className="outline" onClick={() => connect(true)}>
-                  Sign in with ChatGPT
-                </button>
+                <p>
+                  Use the Codex CLI on this computer to check weekly limits. If you need to sign in,
+                  choose ChatGPT and finish in the official browser window.
+                </p>
+                <p>
+                  <b>The developer collects no data.</b> Codex contacts OpenAI directly and manages
+                  your sign-in on this device. QuotaStride receives no passwords and starts no model
+                  requests. This action never scans session files.
+                </p>
+                <p>
+                  All features are free. Funding is optional. Your OpenAI account terms still apply.
+                  Clear data removes the dashboard snapshot and leaves Codex signed in.
+                </p>
+                <a href={cliGuide} target="_blank" rel="noreferrer">
+                  Codex CLI setup guide ↗
+                </a>
+                {message && <p role="status">{message}</p>}
+                {busy ? (
+                  <>
+                    <p role="status">
+                      {signing
+                        ? 'Waiting for Codex. Complete sign-in in your browser if prompted.'
+                        : 'Checking your Codex account…'}
+                    </p>
+                    <button
+                      className="outline"
+                      onClick={() =>
+                        post('cancel').catch(() => setMessage('Could not reach local server.'))
+                      }
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="primary" onClick={() => connect(false)}>
+                      Use signed-in Codex
+                    </button>
+                    <button className="outline" onClick={() => connect(true)}>
+                      Sign in with ChatGPT
+                    </button>
+                  </>
+                )}
               </>
             )}
           </>
@@ -600,9 +711,10 @@ function App() {
               Financial support is optional.
             </p>
             <p>
-              Only an account check or sign-in asks Codex to contact OpenAI. Codex manages
-              credentials and may remember your sign-in. Clear data resets this dashboard. To sign
-              out of Codex, use Codex itself.
+              Connect Codex first checks for the CLI locally. Install Codex CLI starts WinGet to
+              download the official package. Only an account check or sign-in asks Codex to contact
+              OpenAI. Codex manages credentials and may remember your sign-in. Clear data resets
+              this dashboard. To sign out of Codex, use Codex itself.
             </p>
             <p>
               Demo data is invented. Only Read sessions scans local files. Imported data stays on

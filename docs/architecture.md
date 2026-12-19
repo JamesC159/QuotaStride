@@ -26,6 +26,7 @@ Weekly pace uses the share of a seven-day period elapsed and the chosen usage ta
 
 ## Troubleshooting
 
+- **Connect Codex** checks the executable search path and the WinGet user links folder. Only **Install Codex CLI** launches the Windows App Installer alias. The local service accepts no installer arguments. It requests only `OpenAI.Codex` from the `winget` source with exact matching, user scope and upgrades disabled. It checks for the executable both before and after running WinGet. Sign-in requires a separate action.
 - If you see **No activity found**, try a wider date range. Confirm the CLI and dashboard are using the same Codex home.
 - If the account check fails, confirm that an up-to-date Codex CLI is on your PATH. Try the sign-in button only if you want to authenticate. Managed or custom providers may be unsupported.
 - To avoid opening the browser automatically, use `py -3 app.py --headless`. The terminal prints the local address. A requested port that is already occupied fails without interacting with the other service.

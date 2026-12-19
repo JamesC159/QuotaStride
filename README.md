@@ -34,12 +34,19 @@ The demo runs on this computer. It needs no Codex account or internet access aft
 | Action | What happens |
 | --- | --- |
 | Explore the demo | Try the filters, weekly target and cache analysis with made-up data. |
+| **Connect Codex** → **Install Codex CLI** | If the CLI is missing, install it with WinGet on Windows. You choose whether to sign in afterward. |
 | **Connect Codex** → **Use signed-in Codex** | Ask the installed Codex CLI for a weekly reading. This does not scan session files. |
 | **Connect Codex** → **Sign in with ChatGPT** | If signed out, finish sign-in in the official browser flow. Codex manages the login. Never paste a password or API key into QuotaStride. |
 | **Use local data** → **Read sessions** | Read supported local Codex session files once. Project aliases are on by default. This does not require a connected account. |
 | **Clear data** | Drop the dashboard snapshot and return to the demo. The Codex sign-in and original session files stay intact. |
 
-For account features, install the [official Codex CLI](https://developers.openai.com/codex/cli/) and check that `codex --version` works in a new terminal. Restart QuotaStride after installing the CLI. Choose **Refresh limits** to request a new reading. Codex can connect to OpenAI for authentication and limits. QuotaStride never runs a model turn, buys credits or changes your plan. OpenAI's own terms and usage limits apply.
+### Set up Codex CLI
+
+Open **Connect Codex**. QuotaStride checks this computer for the CLI. If it finds it, choose an account option. Otherwise select **Install Codex CLI** and follow the prompts in the [WinGet window](https://learn.microsoft.com/en-us/windows/package-manager/winget/install). WinGet installs the `OpenAI.Codex` package for your Windows user. QuotaStride checks again when the installer closes.
+
+If WinGet is unavailable, the button opens [OpenAI’s setup guide](https://developers.openai.com/codex/cli/). After installing, select **Check again**. If the CLI still isn’t detected, confirm `codex --version` works in a new terminal and reopen QuotaStride.
+
+Choose **Refresh limits** to request a new account reading. Codex can connect to OpenAI for authentication and limits. QuotaStride never runs a model turn, buys credits or changes your plan. OpenAI's own terms and usage limits apply.
 
 ## Read the numbers
 

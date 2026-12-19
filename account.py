@@ -1,4 +1,4 @@
-"""One-shot sign-in or quota read via the installed Codex CLI over stdio."""
+"""On-demand Codex CLI discovery, opt-in Windows setup and account snapshots."""
 
 from contextlib import contextmanager
 import json
@@ -14,6 +14,13 @@ import webbrowser
 from reader import _weekly
 
 
+def windows_appdata():
+    local = os.environ.get("LOCALAPPDATA")
+    if os.name == "nt" and local and Path(local).is_absolute():
+        return Path(local)
+    return None
+
+
 def command():
     """Find an installed CLI. Never search the working directory or run a shell."""
     windows = os.name == "nt"
@@ -22,6 +29,12 @@ def command():
         path = Path(folder)
         if path.is_absolute() and path.resolve() != Path.cwd().resolve():
             folders.append(path)
+    # An already running server does not inherit the installer's PATH changes.
+    local = windows_appdata()
+    if local:
+        links = local / "Microsoft" / "WinGet" / "Links"
+        if links.resolve() != Path.cwd().resolve() and links not in folders:
+            folders.append(links)
     for base in folders:
         native = base / ("codex.exe" if windows else "codex")
         if native.is_file() and os.access(native, os.X_OK):
@@ -34,6 +47,45 @@ def command():
             if node and script.is_file():
                 return [str(node), str(script)]
     raise FileNotFoundError
+
+
+def winget_executable():
+    local = windows_appdata()
+    if local:
+        # Use the Windows App Installer alias, never a command from the browser or cwd.
+        alias = local / "Microsoft" / "WindowsApps" / "winget.exe"
+        if alias.is_file():
+            return alias
+    return None
+
+
+def cli_setup(install=False):
+    """Check first, even on an explicit install request. Never upgrade a working CLI."""
+    try:
+        command()
+        return {"state": "ready"}
+    except FileNotFoundError:
+        pass
+    winget = winget_executable()
+    if not winget:
+        return {"state": "manual"}
+    if not install:
+        return {"state": "missing"}
+    try:
+        # Let the user see WinGet's progress and respond to any agreements.
+        result = subprocess.run(
+            [str(winget), "install", "--id", "OpenAI.Codex", "--exact",
+             "--source", "winget", "--scope", "user", "--no-upgrade"],
+            cwd=Path.home(), creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
+            check=False,
+        )
+    except OSError:
+        return {"state": "failed"}
+    try:
+        command()
+        return {"state": "ready"}
+    except FileNotFoundError:
+        return {"state": "restart" if result.returncode == 0 else "failed"}
 
 
 def trusted(url):
@@ -118,7 +170,7 @@ def channel(cancel):
 
     try:
         request("initialize", {"clientInfo": {"name": "quotastride", "title": "QuotaStride",
-                                               "version": "0.1.3"}, "capabilities": {}})
+                                               "version": "0.1.4"}, "capabilities": {}})
         send("initialized", {})
         yield request, login
     finally:

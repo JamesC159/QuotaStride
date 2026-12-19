@@ -742,6 +742,19 @@ aside button svg,
 dialog a {
   color: var(--accent);
 }
+dialog .installGuide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 550;
+  text-decoration: none;
+}
+dialog .setupLink {
+  display: block;
+  margin-top: 14px;
+  text-align: center;
+  font-size: 13px;
+}
 dialog .outline {
   margin-top: 10px;
   width: 100%;

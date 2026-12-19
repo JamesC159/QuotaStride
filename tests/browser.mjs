@@ -62,6 +62,11 @@ try {
   page.on('pageerror', (err) => failures.push(err.message))
   page.on('request', (req) => calls.push(req.url()))
   await ctx.route('**/*', (route) => {
+    // Account and installation requests must be handled by page-level mocks.
+    if (/^\/api\/(install|signin|account)$/.test(new URL(route.request().url()).pathname)) {
+      failures.push('unmocked system action')
+      return route.abort()
+    }
     if (new URL(route.request().url()).origin === url) return route.continue()
     failures.push('unexpected request')
     return route.abort()
@@ -180,12 +185,46 @@ try {
     calls.some((c) => c.includes('/api/')),
     false,
   )
+  let cliState = 'missing'
+  let installs = 0
+  await page.route('**/api/cli', (route) => route.fulfill({ json: { state: cliState } }))
+  await page.route('**/api/install', (route) => {
+    assert.equal(route.request().method(), 'POST')
+    assert.equal(route.request().postData(), null)
+    installs++
+    if (installs === 2) cliState = 'ready'
+    return route.fulfill({ json: { state: installs === 1 ? 'failed' : cliState } })
+  })
   await click('Connect Codex')
+  await button('Install Codex CLI').waitFor()
+  assert.equal(installs, 0)
+  assert.equal(await button('Sign in with ChatGPT').count(), 0)
+  await check()
+  await click('Install Codex CLI')
+  await page.getByText(/WinGet failed or was cancelled/).waitFor()
+  await click('Install Codex CLI')
   await button('Sign in with ChatGPT').waitFor()
+  assert.equal(await button('Install Codex CLI').count(), 0)
+  assert.equal(
+    calls.some((c) => /\/api\/(account|signin|scan)$/.test(c)),
+    false,
+  )
+  await click('Close')
+  await page.setViewportSize({ width: 1366, height: 768 })
+  cliState = 'manual'
+  await click('Connect Codex')
+  const guide = page.getByRole('link', { name: /Install Codex CLI via OpenAI/ })
+  await guide.waitFor()
+  assert.equal(await guide.getAttribute('href'), 'https://developers.openai.com/codex/cli/')
+  await check()
+  cliState = 'ready'
+  await click('Check again')
+  await button('Sign in with ChatGPT').waitFor()
+  assert.equal(installs, 2)
   await click('Close')
   await click('Use local data')
   assert.equal(
-    calls.some((c) => c.includes('/api/')),
+    calls.some((c) => /\/api\/(account|signin|scan)$/.test(c)),
     false,
   )
   await click('Read sessions')
@@ -250,10 +289,12 @@ try {
     { Origin: url },
     { Origin: 'https://example.org', 'X-QuotaStride': info.key },
   ]) {
-    const r = await fetch(url + '/api/scan', { method: 'POST', headers })
-    assert.equal(r.status, 403)
+    for (const endpoint of ['/api/scan', '/api/cli', '/api/install']) {
+      const r = await fetch(url + endpoint, { method: 'POST', headers })
+      assert.equal(r.status, 403)
+    }
   }
-  for (const path of ['/app.py', '/.git/config', '/reader.py', '/api/scan']) {
+  for (const path of ['/app.py', '/.git/config', '/reader.py', '/api/scan', '/api/install']) {
     assert.equal((await fetch(url + path)).status, 404)
   }
   assert.deepEqual(failures, [])
