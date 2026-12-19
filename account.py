@@ -118,7 +118,7 @@ def channel(cancel):
 
     try:
         request("initialize", {"clientInfo": {"name": "quotastride", "title": "QuotaStride",
-                                               "version": "0.1.2"}, "capabilities": {}})
+                                               "version": "0.1.3"}, "capabilities": {}})
         send("initialized", {})
         yield request, login
     finally:

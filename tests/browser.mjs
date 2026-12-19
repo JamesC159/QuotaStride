@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -98,6 +99,11 @@ try {
   assert.equal(await chartMoves(), false)
   await check()
   const capture = process.argv.includes('--capture')
+  const readme = await readFile('README.md', 'utf8')
+  function previewPath(name, bytes) {
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 10)
+    return 'docs/' + name + '-' + hash + '.png'
+  }
   async function screenshot(name) {
     assert.equal(
       calls.some((c) => c.includes('/api/')),
@@ -107,11 +113,22 @@ try {
     await page.mouse.move(0, 0)
     if (capture) {
       await mkdir('docs', { recursive: true })
-      await page.screenshot({
-        path: 'docs/' + name + '.png',
-        fullPage: true,
-        animations: 'disabled',
-      })
+      const bytes = await page.screenshot({ fullPage: true, animations: 'disabled' })
+      const path = previewPath(name, bytes)
+      await writeFile(path, bytes)
+      console.log('Captured ' + path)
+    } else {
+      const links = [...readme.matchAll(/\]\((docs\/[a-z]+-[a-f0-9]{10}\.png)\)/g)]
+      const paths = new Set(
+        links.map((match) => match[1]).filter((path) => path.startsWith('docs/' + name + '-')),
+      )
+      assert.equal(paths.size, 1, 'Expected a single README preview for ' + name)
+      const [path] = paths
+      assert.equal(path, previewPath(name, await readFile(path)))
+      if (name === 'overview') {
+        const image = readme.match(/!\[[^\]]+\]\(([^)]+)\)/)
+        assert.equal(image?.[1], path, 'The first README image should be the overview')
+      }
     }
   }
   await screenshot('overview')

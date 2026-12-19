@@ -1,14 +1,25 @@
 # QuotaStride
 
-**How much Codex usage do I have left this week, and where are my tokens going?** QuotaStride puts those answers in a local Windows dashboard. Set a weekly target, compare projects and see how much input came from the prompt cache.
+Track your weekly Codex allowance, compare projects and see how much input came from cache. QuotaStride runs locally on Windows. **It's free and open source. The developer collects no data.**
 
-[Download the Windows bundle](https://github.com/JamesC159/QuotaStride/releases/latest/download/QuotaStride-Windows.zip) · [Privacy](PRIVACY.md) · [Cache view](docs/cache.png) · [Mobile layout](docs/mobile.png)
+**[Download for Windows](https://github.com/JamesC159/QuotaStride/releases/latest/download/QuotaStride-Windows.zip)** · [Full-size overview](docs/overview-44fd70cb2f.png) · [Cache reuse](docs/cache-80aa8444e8.png) · [Mobile layout](docs/mobile-ab2071d73c.png) · [Privacy](PRIVACY.md)
 
-**Free and open source. The developer collects no data through QuotaStride.** There is no registration, tracking, advertising or paid tier. Supporting the project is entirely optional.
+![QuotaStride overview showing 62% of the weekly Codex allowance remaining, green input and red output bars, 86.7% cache reuse and the top five projects](docs/overview-44fd70cb2f.png)
 
-![QuotaStride demo with an account allowance gauge, daily usage and project breakdown](docs/overview.png)
+*The demo uses invented projects and synthetic usage. You can explore it without signing in or reading any session files.*
 
-*All screenshots show invented projects and synthetic usage.*
+## Read the charts
+
+| Chart | Green | Red |
+| --- | --- | --- |
+| Weekly allowance | Allowance remaining | Allowance used |
+| Weekly target | On track | Above pace or target reached |
+| Daily activity in Tokens mode | Input tokens | Output tokens |
+| Cache reuse | Cached input | Uncached input |
+
+In the example above, 38% of the allowance is used and the target is 90%. That leaves 52 percentage points to spread over 3 days and 8 hours, or **15.6 percentage points per day** until reset. The daily chart and project rankings respond to the filters. The weekly allowance stays account-wide.
+
+The cache view shows input with missing cache counts in gray. Hover over a daily bar or focus it with the keyboard to see the exact counts.
 
 ## Run it on Windows
 
@@ -33,7 +44,7 @@ For account features, install the [official Codex CLI](https://developers.openai
 ## Read the numbers
 
 - **Weekly allowance** comes from the connected account or, without a connection, the most recent supported weekly reading in your local sessions. It reflects the account across devices. Project and date filters affect local activity only. Unavailable or expired readings have no budget. Readings older than six hours are flagged as stale.
-- **Daily budget** estimates how much of the weekly allowance you could use per day until reset. With 38% used, a 90% target and four days left, the estimate is 13 percentage points per day. The target is personal guidance. It expires when the tab reloads.
+- **Daily budget** divides the remaining gap to your target by the time left in days, capped at the gap itself. The target is personal guidance. It expires when the tab reloads.
 - **Input and output** include cached and reasoning tokens respectively. A request is a recorded usage event. A single user message may generate several. Cache reuse divides cached input by input with valid cache counts. Missing measurements are shown separately.
 - **Coverage** depends on the Codex version and available files. Charts cover the last 7, 14 or 30 local calendar days. They can include multiple accounts used on this computer. Tokens cannot reliably predict a bill or a quota percentage.
 
